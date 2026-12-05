@@ -53,6 +53,7 @@ class _Sampler:
         self._angles_cache: dict[float, dict] = {}
         self._houses_cache: dict[float, tuple[list[dict], dict, list[float]]] = {}
         self._full_cache: dict[float, tuple[dict, dict]] = {}
+        self._bodies_cache: dict[float, dict] = {}
 
     @staticmethod
     def _key(offset_minutes: float) -> float:
@@ -77,6 +78,20 @@ class _Sampler:
         if key not in self._angles_cache:
             self.houses(offset_minutes)
         return self._angles_cache[key]
+
+    def bodies(self, offset_minutes: float) -> dict:
+        """Bodies only (no houses/angles). Used by horizon-free consumers such
+        as synastry.day_stable_cross_aspects, where lat/lon are irrelevant."""
+        key = self._key(offset_minutes)
+        if key not in self._bodies_cache:
+            if key in self._full_cache:
+                self._bodies_cache[key] = self._full_cache[key][0]
+            else:
+                self._bodies_cache[key] = ephemeris.compute_bodies(
+                    self._jd(offset_minutes), self.zodiac, self.node_type,
+                    self.include_points, self.ayanamsha_name,
+                )
+        return self._bodies_cache[key]
 
     def full(self, offset_minutes: float) -> tuple[dict, dict]:
         key = self._key(offset_minutes)

@@ -301,6 +301,7 @@ def build_packet(req: dict) -> dict:
     p_time_accuracy = None
     partner_time_resolution = None
     partner_birth_time_stability = None
+    day_stable_complete = False
     if synastry_requested:
         syn = req["synastry"]
         partner = syn["partner"]
@@ -315,7 +316,7 @@ def build_packet(req: dict) -> dict:
         except timeutil.NonexistentLocalTimeError as e:
             raise InputError(str(e)) from e
 
-        p_bodies, p_houses, p_angles, p_cusp_lons, partner_natal, _ = _full_chart(
+        p_bodies, p_houses, p_angles, p_cusp_lons, partner_natal, p_natal_complete = _full_chart(
             p_jd, p_lat, p_lon, house_system, zodiac, node_type, include_points,
             ayanamsha_name)
         partner_birth_time_stability = stability.compute_birth_time_stability(
@@ -387,6 +388,19 @@ def build_packet(req: dict) -> dict:
                 "aspects": comp_aspects,
             }
 
+        # Additive, birth-time-independent contacts: whole local birth day of
+        # both people, regardless of time_accuracy. Never feeds the existing
+        # validation gates; it has its own synastry_day_stable_complete flag.
+        day_stable = synastry.day_stable_cross_aspects(
+            primary_date=birth["date"], primary_tz=tz, primary_bodies=bodies,
+            partner_date=partner["date"], partner_tz=p_tz, partner_bodies=p_bodies,
+            zodiac=zodiac, node_type=node_type, include_points=include_points,
+            ayanamsha_name=ayanamsha_name,
+        )
+        day_stable_complete = bool(natal_complete and p_natal_complete
+                                   and day_stable["windows"]["primary"]["start_utc"]
+                                   and day_stable["windows"]["partner"]["start_utc"])
+
         synastry_complete = True
         synastry_block = {
             "partner": partner_natal,
@@ -394,6 +408,7 @@ def build_packet(req: dict) -> dict:
             "cross_aspects": cross,
             "house_overlay": overlay,
             "composite": composite_block,
+            "day_stable_cross_aspects": day_stable,
         }
 
     # --- optional Chinese astrology (year pillar, basic v1) ---
@@ -465,6 +480,11 @@ def build_packet(req: dict) -> dict:
             )
             if reason not in vflags["reasons"]:
                 vflags["reasons"].append(reason)
+    if synastry_requested:
+        # Narrow, separate gate for synastry.day_stable_cross_aspects only.
+        # Deliberately independent of time_accuracy and of
+        # validated_for_interpretation / synastry_validated.
+        vflags["synastry_day_stable_complete"] = day_stable_complete
     if chinese_requested:
         ca_valid, ca_reasons = validate.check_chinese_astrology(chinese_block)
         vflags["chinese_astrology_validated"] = ca_valid
