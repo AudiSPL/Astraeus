@@ -168,6 +168,11 @@ Top-level keys: `meta`, `validation`, `birth`, `settings`, `natal`,
   `forecast_validated` / `solar_return_validated` / `synastry_validated` /
   `progressions_validated` / `chinese_astrology_validated` each have a sub-flag,
   with `reasons[]` populated whenever something requested didn't complete.
+  When synastry is requested, `synastry_day_stable_complete` (bool) is a
+  separate, narrow gate for `synastry.day_stable_cross_aspects` only: `true`
+  when both natal charts were computed and both local-day windows resolved,
+  regardless of `time_accuracy`. It never affects `validated_for_interpretation`,
+  `synastry_validated` or `reasons[]`, and is absent when synastry is not requested.
 - **`natal`** — `chart_ruler`, `planets[]` (lon, sign, deg_in_sign, speed,
   retrograde, house), `angles{asc,mc}`, `houses[]` (12 cusps), `aspects[]`
   (own internal aspects, with orb/strength/score/applying), `element_balance`,
@@ -200,6 +205,20 @@ Top-level keys: `meta`, `validation`, `birth`, `settings`, `natal`,
   every planet, the two angles, and all 12 house cusps each independently
   midpointed along the shorter arc — explicitly **not** Davison, no synthetic
   time or place is invented; `null` if not requested).
+  `day_stable_cross_aspects` is an additive subset of contacts that hold for
+  **every** combination of times inside both people's whole local birth days
+  (00:00:00–23:59:59 in each IANA zone, DST-aware, so 23/25-hour days are
+  covered), independent of the declared `time_accuracy`. Shape: `method`,
+  `safety_margin_deg` (0.05), `sample_step_minutes`, `windows.{primary,partner}`
+  (`local_date`, `timezone`, `start_utc`, `end_utc`), `aspects[]` (`primary`,
+  `partner`, `type`, `exact_deg`, `max_orb`, `nominal_orb`, `worst_orb`,
+  `best_orb`, `score`, `strength`; sorted by `score` descending) and `note`.
+  Only bodies are candidates (ASC/MC/house-derived points never appear; the
+  Moon is decided by the bound, not by name). Same orb/score formulas as
+  `cross_aspects`, major aspects only; `score`/`strength` are computed from
+  `worst_orb`. A contact is kept only if `worst_orb <= max_orb - 0.05°`. An
+  empty `aspects[]` is a valid outcome, with a `note` saying an approximate
+  birth time could unlock more contacts.
 - **`chinese_astrology`** — optional deterministic Chinese zodiac / BaZi-style
   year pillar (`year_pillar.stem`, `year_pillar.branch`, `combined.characters`),
   element and yin/yang tallies for the year pillar only, and `warnings[]`.
@@ -286,7 +305,7 @@ config.py         ephemeris path/mode detection, auth
 
 geo.py             static city table
 
-timeutil.py        local -> UTC -> Julian Day, add_months, jd_to_utc_iso
+timeutil.py        local -> UTC -> Julian Day, local-day UTC windows, add_months, jd_to_utc_iso
 
 ephemeris.py        Swiss Ephemeris wrapper (thread-safe)
 
@@ -304,7 +323,7 @@ forecast.py             Phase 3: mover hits + stations + eclipses scanner
 
 solar_return.py          Phase 4: solar return chart + aspects_to_natal
 
-synastry.py               Phase 4: cross-aspects, house overlay, composite
+synastry.py               Phase 4: cross-aspects, day-stable cross-aspects, house overlay, composite
 
 validate.py                validation flags (every block independently
 

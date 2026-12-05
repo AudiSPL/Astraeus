@@ -16,6 +16,7 @@ This does not mean the product is free of defects; it means there are no current
 - Forecast exact-hit calculation still uses scan/refinement rather than a bracketed root solver, and natal target longitudes are quantized to six decimal places. Do not assign meaning to sub-second forecast timing.
 - BaZi has remaining ephemeris-mode plumbing debt in the standalone calculation path/metadata.
 - Ayanamsha is propagated through the calculation frame, but per-event forecast/eclipse epoch metadata and synastry-partner epoch metadata are not yet equally granular everywhere.
+- `synastry.day_stable_cross_aspects` is sampling-based, not a closed-form or root-solved bound. Body longitudes are sampled every 10 minutes across each whole local birth day (both ends included); each arc is padded by `1.25 × max sampled |speed| × step/2` and the orb is then bounded exactly over the interval of possible longitude differences, with a further 0.05° safety margin. The argument is conservative under the assumption that a body's speed does not change by more than 25 % within one sampling step, which holds by orders of magnitude for every supported body (the true node's short-period wobble included). The result is a strict subset of what holds; contacts near the threshold may be dropped. The window is the civil calendar day in the given IANA zone; a wrong birth date or zone is not covered.
 
 ## Product boundary
 

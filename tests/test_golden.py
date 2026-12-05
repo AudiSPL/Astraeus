@@ -69,7 +69,11 @@ def test_packet_matches_golden(client, name):
             "synastry.partner.birth.birth_time_provenance",
             "synastry.partner.birth.birth_time_precision",
             "synastry.partner.birth.civil_time_status",
-            "birth_time_stability"),
+            "birth_time_stability",
+            # Additive day-stable synastry field and its own narrow gate;
+            # pinned by tests/test_synastry_day_stable.py instead.
+            "synastry.day_stable_cross_aspects",
+            "validation.synastry_day_stable_complete"),
     )
     diffs = compare(golden, response.json(), legacy_cfg)
     assert not diffs, f"{name} drifted from golden:\n{format_report(diffs)}"

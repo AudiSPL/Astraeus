@@ -141,6 +141,58 @@ def tzdata_version():
         return "system"
 
 
+def _local_day_start_utc(day: date, tz: str) -> datetime:
+    """First UTC instant whose local civil date in ``tz`` is ``day``.
+
+    Ordinary midnight -> that instant. Ambiguous midnight (fall-back fold at
+    00:00) -> the earlier occurrence. Nonexistent midnight (spring-forward gap
+    starting at 00:00) -> the transition instant itself, found by a 1-second
+    bisection between the two fold interpretations, so the day starts at the
+    first wall-clock time that actually exists.
+    """
+    zone = ZoneInfo(tz)
+    res = resolve_local_civil_datetime(day.isoformat(), "00:00:00", tz)
+    if res["status"] == "ok":
+        return res["selected"]["utc"]
+    if res["status"] == "ambiguous":
+        return min(c["utc"] for c in res["candidates"])
+
+    naive = datetime(day.year, day.month, day.day)
+    a = naive.replace(tzinfo=zone, fold=0).astimezone(UTC)
+    b = naive.replace(tzinfo=zone, fold=1).astimezone(UTC)
+    lo, hi = int(min(a, b).timestamp()), int(max(a, b).timestamp())
+    # invariant: local date at lo is the previous day, at hi it is `day`
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        if datetime.fromtimestamp(mid, UTC).astimezone(zone).date() == day:
+            hi = mid
+        else:
+            lo = mid
+    return datetime.fromtimestamp(hi, UTC)
+
+
+def local_day_window_utc(day: str, tz: str) -> dict:
+    """Whole local civil day ``day`` (YYYY-MM-DD) in IANA ``tz`` as a UTC window.
+
+    ``start_utc`` is local 00:00:00 (or the first existing instant after a
+    midnight DST gap); ``end_utc`` is one second before the next local day
+    begins, i.e. local 23:59:59 (the later occurrence if 23:59:59 repeats).
+    DST days therefore span 23 or 25 hours instead of 24.
+    """
+    from datetime import timedelta
+
+    d = date.fromisoformat(day)
+    start = _local_day_start_utc(d, tz)
+    end = _local_day_start_utc(d + timedelta(days=1), tz) - timedelta(seconds=1)
+    return {"local_date": d.isoformat(), "timezone": tz, "start_utc": start, "end_utc": end}
+
+
+def datetime_to_jd_ut(dt: datetime) -> float:
+    u = dt.astimezone(UTC)
+    return swe.julday(u.year, u.month, u.day,
+                      u.hour + u.minute / 60 + u.second / 3600, swe.GREG_CAL)
+
+
 def add_months(d: date, months: int) -> date:
     """Calendar-correct month addition for forecast period boundaries: clamps
     the day to the target month's length (Jan 31 + 1 month = Feb 28/29 on leap
